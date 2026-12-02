@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How I made my dashboard refuse to publish numbers it can't check — Mayank Mohan</title>
+<meta name="description" content="RBI raised the repo rate on 9 October and my page still showed the old one. What I built after that: 19 checks against RBI's own tables that block a bad number from publishing.">
+<meta name="author" content="Mayank Mohan">
+<link rel="canonical" href="https://mayankmohan1992.github.io/blog/refuse-unverified-numbers/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23171b18'/%3E%3Cpath d='M16 44V20h5l11 15 11-15h5v24h-5V29l-11 15-11-15v15z' fill='%23f2efe9'/%3E%3C/svg%3E">
+
+<meta property="og:type" content="article">
+<meta property="og:title" content="How I made my dashboard refuse to publish numbers it can't check">
+<meta property="og:description" content="RBI raised the repo rate on 9 October and my page still showed the old one. What I built after that.">
+<meta property="og:url" content="https://mayankmohan1992.github.io/blog/refuse-unverified-numbers/">
+<meta name="twitter:card" content="summary">
+
+<style>
+  :root {
+    --bg: #f7f5f1;
+    --ink: #17181a;
+    --muted: #5f6065;
+    --rule: #d9d4cb;
+    --card: #fffefb;
+    --accent: #8a4b1f;
+    --accent-soft: #f0e6db;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Iosevka", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121312;
+      --ink: #ece9e3;
+      --muted: #b6b7ba;
+      --rule: #3b3d3b;
+      --card: #1c1d1c;
+      --accent: #e0a377;
+      --accent-soft: #2a2119;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 17px;
+    line-height: 1.66;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  .wrap { max-width: 46rem; margin: 0 auto; padding: 0 1.5rem 6rem; }
+  a { color: inherit; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+  a:hover { text-decoration-color: var(--accent); color: var(--accent); }
+
+  .top { font-family: var(--mono); font-size: 0.78rem; letter-spacing: 0.02em; padding: 2rem 0 0; display: flex; gap: 1rem; flex-wrap: wrap; }
+  .top a { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; }
+  .top .sep { color: var(--muted); }
+
+  header { padding: 2.2rem 0 1.6rem; border-bottom: 1px solid var(--rule); }
+  h1 { text-wrap: balance; font-size: clamp(1.85rem, 4.6vw, 2.6rem); line-height: 1.12; letter-spacing: -0.02em; margin: 0 0 1rem; font-weight: 650; }
+  .standfirst { font-size: 1.14rem; line-height: 1.55; margin: 0 0 1.3rem; max-width: 38rem; color: var(--ink); text-wrap: pretty; }
+  .byline { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); letter-spacing: 0.02em; }
+
+  article { padding-top: 0.4rem; }
+  article p { margin: 0 0 1.15rem; text-wrap: pretty; }
+  article p.lead::first-letter { font-weight: 600; }
+  h2 { font-family: var(--mono); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); font-weight: 650; margin: 3rem 0 1rem; }
+  strong { font-weight: 620; }
+  em { font-style: italic; }
+
+  ul, ol { margin: 0 0 1.2rem; padding-left: 1.25rem; }
+  li { margin: 0 0 0.5rem; text-wrap: pretty; }
+
+  pre {
+    margin: 0 0 1.3rem;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 0.9rem 1rem;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 0.84rem;
+    line-height: 1.7;
+    color: var(--ink);
+    -webkit-overflow-scrolling: touch;
+  }
+  code { font-family: var(--mono); font-size: 0.9em; }
+  p code, li code { background: var(--accent-soft); padding: 0.08em 0.3em; border-radius: 2px; overflow-wrap: anywhere; }
+  @media (max-width: 26rem) { pre { font-size: 0.71rem; padding: 0.75rem 0.85rem; } }
+  .fail { color: #a33a1a; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .fail { color: #e8855f; } }
+
+  .note {
+    border-left: 2px solid var(--accent);
+    padding: 0.1rem 0 0.1rem 1rem;
+    margin: 0 0 1.3rem;
+    color: var(--ink);
+  }
+
+  footer { margin-top: 3.4rem; padding-top: 1.4rem; border-top: 1px solid var(--rule); font-size: 0.9rem; color: var(--muted); }
+  footer a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <a href="https://mayankmohan1992.github.io/">Mayank Mohan</a>
+    <span class="sep">/</span>
+    <a href="https://mayankmohan1992.github.io/blog/">Writing</a>
+  </div>
+
+  <header>
+    <h1>How I made my dashboard refuse to publish numbers it can't check</h1>
+    <p class="standfirst">RBI raised the repo rate on 9 October and my page still showed the old one. Everything below came from that.</p>
+    <div class="byline">Mayank Mohan · 2 December 2026 · Jaipur</div>
+  </header>
+
+  <article>
+
+    <p class="lead">On 9 October 2026 the RBI raised the policy repo rate by 25 basis points, from 5.25% to 5.50%. My dashboard is the page I look at every morning precisely for that. It still showed the old rate. I saw that RBI had changed the repo rate and it was not reflected on the graph — that was the first thing I noticed, and it made me go back and recheck what was going on. I sent the agent that built it off in the right direction; the problem was in the build, not in the fetch.</p>
+
+    <p>Publishing something on the larger web for an audience and then finding out it was wrong is disappointing. People will not take you seriously, and it reflects poorly on you: it says you did not put sufficient effort in, or that you did not check what you were claiming. The bad version of this story ends with a reader finding the mistake for me.</p>
+
+    <h2>Where a number is allowed to come from</h2>
+
+    <p>What I insisted on after that was a rule about sourcing, not about code. Every value that gets published must come from a CSV, an API, or a database maintained by RBI. No PDF parsing. No screenshot. No number typed in by hand.</p>
+
+    <p>That rules out most of what RBI puts out. The Monthly Bulletin, the press releases, half the DBIE portal's nicer tables — PDFs, all of them. A PDF is a picture of a table with a layout attached, and layout is the part that breaks: a merged cell, a footnote row inside the data, a column that quietly means something else this month. A CSV endpoint or a JSON API fails loudly instead, and I can commit the response to the repository and read the same bytes next year.</p>
+
+    <p>The rule has a second effect I did not expect. Every published number now has an address: a report id, a column code, a retrieval timestamp. When someone asks where a figure came from, the answer is a line in <code>raw/</code> rather than a memory of a page.</p>
+
+    <h2>Why my own checks proved nothing</h2>
+
+    <p>By then the project already had gates, and all of them passed. <code>index.json</code> was compared against <code>latest.json</code>; the CSV against the series; the chart against the points that fed it. Every one of those comparisons is the site against the site. A build that reads the wrong column every morning, the same wrong column, in the same direction, passes all of them and stays wrong for a year.</p>
+
+    <div class="note">
+      <p>What was missing was a check that never looks at my output — one that re-reads the publisher's table and asks whether the number on the page could have come from it.</p>
+    </div>
+
+    <h2>19 checks that use only RBI's own tables</h2>
+
+    <p>There are now 19, in three kinds, and none of them uses an outside source. The publisher has to be its own witness, because a second publisher would just move the argument.</p>
+
+    <p><strong>Accounting identity — 12 checks.</strong> The same total is published two different ways inside one table, so a misread column or a shifted row breaks the arithmetic immediately. M3 is the clearest example: currency with the public plus demand deposits plus time deposits plus other deposits with the RBI equals M3, and separately net bank credit to government plus credit to the commercial sector plus net foreign assets plus government currency liability minus non-monetary liabilities equals the same M3. Two decompositions, one total, one table. The RBI balance sheet is the same trick once instead of twice: liabilities total and assets total must both equal the published total, which validates four columns per run.</p>
+
+    <p><strong>Cross-feed — 4 checks.</strong> The same fact appears in two different RBI feeds. The weekly WSS table carries the policy repo rate, the cash reserve ratio and the statutory liquidity ratio; the portal's key-rates snapshot carries all three as well, updated on the day the announcement is made rather than when the weekly table catches up. The weekly INR/US$ row is compared against the daily FBIL reference rate. When the two feeds disagree, one of my fetches is stale — which is exactly the shape of the October failure, and the reason it is a check instead of an anecdote.</p>
+
+    <p><strong>Published versus derived — 3 checks.</strong> Where RBI or MoSPI publishes both an index and a growth rate, the growth rate is recomputed from the index and compared. CPI inflation to a 0.1pp tolerance, currently reconciling to 0.05pp over 9 months.</p>
+
+    <h2>The trap that actually bit</h2>
+
+    <p>The verifier resolves columns itself from the report headers instead of importing the build's column map, so a bug in the map cannot hide in both places. Doing that surfaced a nastier thing: report 9 ships a non-data “Version” column in its header, so the header list is longer than the data row. Prune it in the wrong position and every number shifts by one column — and every number still looks plausible. So the verifier now asserts header length against row length and refuses to compare at all on a misaligned table. A hard error where a silent offset would have been.</p>
+
+    <h2>What the gate will not say</h2>
+
+    <p>Twenty of the 45 indicators have one cell in one table and no second witness. They are published as <em>single-source</em>, not as verified. The temptation is to invent a comparison so the footer reads 45 of 45. Naming the gap is the point: saying a particular figure is unverified is being true to your audience, and an indicator that admits it is more useful than one that pretends.</p>
+
+    <p>Government data at times is not perfect. I am not saying they are wrong — but it is updated from numerous sources, and it can contain genuine human errors. The identities catch my mistakes: a transcription slip, a drifted column, a wrong sign. A publisher's error that is internally consistent passes every check in this file. That limit belongs on the page, not in my head, so the verification block says it.</p>
+
+    <h2>Proving the gate works</h2>
+
+    <p>To check the check, I changed one number in the committed source table: currency with the public, raised by ₹5,000 crore, which is 0.015% of M3. Two identities failed at once, because both of them use that column.</p>
+
+<pre><span class="fail">FAIL</span>  m3_components  33,305,300 vs 33,300,300
+<span class="fail">FAIL</span>  m1_against_m3  33,305,300 vs 33,300,300
+PASS  m3_sources     33,300,301 vs 33,300,300
+
+17/19 checks passed
+24 verified · 20 single-source · 1 unverified
+exit 1</pre>
+
+    <p>Restoring the cell: 19 of 19 passed, 25 verified, 0 unverified, exit 0. The run stops before the build, so a failing check means yesterday's page stays up rather than a wrong one replacing it. The same gate runs in the daily CI job and in the local refresh script, and the summary it writes is public — 25 verified, 20 single-source — in <a href="https://mayankmohan1992.github.io/india-macro-war-room/api/v1/verification.json">verification.json</a>.</p>
+
+    <p>That is the only claim I am making. The numbers are not perfect and the page does not say they are. It says which ones it can stand behind, and it refuses to publish the rest.</p>
+
+  </article>
+
+  <footer>
+    <p>Sources and code: <a href="https://github.com/mayankmohan1992/india-macro-war-room">india-macro-war-room</a> ·
+      the verifier is <a href="https://github.com/mayankmohan1992/india-macro-war-room/blob/main/tools/verify_provenance.py">tools/verify_provenance.py</a> ·
+      the dashboard is <a href="https://mayankmohan1992.github.io/india-macro-war-room/">live here</a>.</p>
+    <p>Corrections to <a href="mailto:er.mayankmohan@gmail.com">er.mayankmohan@gmail.com</a>.</p>
+  </footer>
+
+</div>
+</body>
+</html>
